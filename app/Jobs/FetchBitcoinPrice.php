@@ -16,6 +16,11 @@ class FetchBitcoinPrice implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
     
+  //  public $queue = 'bitcoin';
+    public $tries = 3;        // Intentos máximos
+    public $backoff = 60;     // Esperar 60 segundos entre reintentos
+    public $timeout = 30; 
+
     /**
      * Create a new job instance.
      */
