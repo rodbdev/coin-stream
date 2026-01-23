@@ -13,7 +13,11 @@ return new class extends Migration
     {
         Schema::create('bitcoin_prices', function (Blueprint $table) {
             $table->id();
+            $table->decimal('price', 20, 8)->nullable();
+            $table->string('currency', 10)->default('USD');
+            $table->string('source', 50)->nullable(); 
             $table->timestamps();
+            $table->index('created_at');
         });
     }
 

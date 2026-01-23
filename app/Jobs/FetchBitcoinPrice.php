@@ -2,94 +2,105 @@
 
 namespace App\Jobs;
 
-use App\Models\BitcoinPrice;
-use App\Events\BitcoinPriceUpdated;
-use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Queue\SerializesModels;
+use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class FetchBitcoinPrice implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
-    
-  //  public $queue = 'bitcoin';
-    public $tries = 3;        // Intentos máximos
-    public $backoff = 60;     // Esperar 60 segundos entre reintentos
-    public $timeout = 30; 
+    use Queueable;
 
-    /**
-     * Create a new job instance.
-     */
     public function __construct()
     {
-        // Job se ejecuta en cola 'bitcoin'
         $this->onQueue('bitcoin');
     }
 
-    /**
-     * Execute the job.
-     */
     public function handle(): void
     {
-        try {
-            Log::info('FetchBitcoinPrice job started');
-            
-            // Usar CoinCap.io como fuente principal
-            $response = Http::timeout(10)->get('https://api.coincap.io/v2/assets/bitcoin');
-            
-            if ($response->successful()) {
-                $data = $response->json();
-                $price = $data['data']['priceUsd'];
+        Log::info('🔄 Iniciando FetchBitcoinPriceJob...');
+        
+        // APIS que SÍ funcionan (sin CoinCap)
+        $apis = [
+            'coinbase' => fn() => $this->fetchCoinbase(),
+            'binance' => fn() => $this->fetchBinance(),
+            'coingecko' => fn() => $this->fetchCoinGecko(),
+        ];
+        
+        foreach ($apis as $source => $fetcher) {
+            try {
+                Log::info("🔍 Intentando API: {$source}");
+                $price = $fetcher();
                 
-                // Guardar en base de datos
-                $bitcoinPrice = BitcoinPrice::create([
-                    'price' => $price,
-                    'currency' => 'USD',
-                    'source' => 'coincap',
-                ]);
-                
-                Log::info("Bitcoin price saved: {$price} USD");
-                
-                // Disparar evento para WebSocket
-                event(new BitcoinPriceUpdated($bitcoinPrice));
-                
-                Log::info('BitcoinPriceUpdated event fired');
-            } else {
-                Log::error('Failed to fetch Bitcoin price from API');
+                if ($price !== null) {
+                    $this->saveAndBroadcast($price, $source);
+                    return;
+                }
+            } catch (\Exception $e) {
+                Log::warning("⚠️ {$source} falló: " . $e->getMessage());
+                continue;
             }
-            
-        } catch (\Exception $e) {
-            Log::error('Error in FetchBitcoinPrice job: ' . $e->getMessage());
-            // Reintentar el job después de 60 segundos
-            $this->release(60);
         }
+        
+        Log::error('💥 Todas las APIs fallaron');
     }
-
-    /**
-     * Número de intentos
-     */
-    public function tries(): int
+    
+    private function fetchCoinbase(): ?float
     {
-        return 3;
+        $response = Http::timeout(5)
+            ->get('https://api.coinbase.com/v2/prices/BTC-USD/spot');
+            
+        if ($response->successful()) {
+            $data = $response->json();
+            return (float) $data['data']['amount'];
+        }
+        
+        return null;
     }
-
-    /**
-     * Tiempo de retry entre intentos
-     */
-    public function backoff(): array
+    
+    private function fetchBinance(): ?float
     {
-        return [30, 60, 120];
+        $response = Http::timeout(5)
+            ->get('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT');
+            
+        if ($response->successful()) {
+            $data = $response->json();
+            return (float) $data['price'];
+        }
+        
+        return null;
     }
-
-    /**
-     * Manejar falla del job
-     */
-    public function failed(\Throwable $exception): void
+    
+    private function fetchCoinGecko(): ?float
     {
-        Log::error('FetchBitcoinPrice job failed: ' . $exception->getMessage());
+        $response = Http::timeout(5)
+            ->get('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd');
+            
+        if ($response->successful()) {
+            $data = $response->json();
+            return (float) $data['bitcoin']['usd'];
+        }
+        
+        return null;
+    }
+    
+    private function saveAndBroadcast(float $price, string $source): void
+    {
+        $bitcoinPrice = \App\Models\BitcoinPrice::create([
+            'price' => $price,
+            'currency' => 'USD',
+            'source' => $source,
+        ]);
+        
+        Log::info("✅ Precio obtenido: \${$price} USD desde {$source}");
+        
+        // Disparar evento WebSocket
+        event(new \App\Events\BitcoinPriceUpdated($bitcoinPrice));
+        Log::info('📡 Evento WebSocket enviado');
+    }
+    
+    public function retryUntil(): \DateTime
+    {
+        return now()->addMinutes(10);
     }
 }
