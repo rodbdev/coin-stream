@@ -84,17 +84,37 @@
     let autoRefreshEnabled = false;
 
     // Escuchar WebSocket para actualizaciones en tiempo real
-    window.Echo.channel('bitcoin-price')
-        .listen('.price.updated', (e) => {
-            console.log('Nuevo precio recibido via WebSocket:', e);
-            updatePriceDisplay(e.price, e.formatted_price, e.source);
-            addToHistory(e);
-            updateWebSocketStatus('connected');
-        })
-        .error((error) => {
-            console.error('Error en WebSocket:', error);
-            updateWebSocketStatus('error');
-        });
+    // La inicialización se realiza en DOMContentLoaded para asegurarnos de que
+    // `window.Echo` esté disponible (evita errors cuando los assets aún no cargan).
+    function initEchoListeners(retries = 0) {
+        if (window.Echo && typeof window.Echo.channel === 'function') {
+            try {
+                window.Echo.channel('bitcoin-price')
+                    .listen('.price.updated', (e) => {
+                        console.log('Nuevo precio recibido via WebSocket:', e);
+                        updatePriceDisplay(e.price, e.formatted_price, e.source);
+                        addToHistory(e);
+                        updateWebSocketStatus('connected');
+                    })
+                    .error((error) => {
+                        console.error('Error en WebSocket:', error);
+                        updateWebSocketStatus('error');
+                    });
+            } catch (err) {
+                console.error('Error subscribing to Echo channel:', err);
+            }
+            return true;
+        }
+
+        if (retries < 6) {
+            // reintentar cada 1s hasta 6 veces
+            setTimeout(() => initEchoListeners(retries + 1), 1000);
+        } else {
+            console.warn('Echo no disponible tras varios intentos');
+            updateWebSocketStatus('disconnected');
+        }
+        return false;
+    }
 
     // Actualizar estado de conexión
     function updateWebSocketStatus(status) {
@@ -215,8 +235,10 @@
     document.addEventListener('DOMContentLoaded', function() {
         loadInitialHistory();
         updateWebSocketStatus('connecting');
-        
-        // Verificar conexión inicial
+        // Inicializar listeners de Echo (se intentará varias veces si es necesario)
+        initEchoListeners();
+
+        // Verificar conexión inicial tras 5s
         setTimeout(() => {
             if (document.getElementById('websocket-status').textContent === 'Conectando...') {
                 updateWebSocketStatus('disconnected');

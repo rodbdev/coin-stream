@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\BitcoinPrice;
 use App\Events\BitcoinPriceUpdated;
+use App\Services\BitcoinPriceFetcher;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -19,7 +20,7 @@ class FetchBitcoinPrice implements ShouldQueue
     /**
      * Create a new job instance.
      */
-    public function __construct()
+    public function __construct($payload = null)
     {
         // Job se ejecuta en cola 'bitcoin'
         $this->onQueue('bitcoin');
@@ -30,55 +31,35 @@ class FetchBitcoinPrice implements ShouldQueue
      */
     public function handle(): void
     {
-        try {
-            Log::info('FetchBitcoinPrice job started');
-            
-            // Usar CoinCap.io como fuente principal
-            $response = Http::timeout(10)->get('https://api.coincap.io/v2/assets/bitcoin');
-            
-            if ($response->successful()) {
-                $data = $response->json();
-                $price = $data['data']['priceUsd'];
-                
-                // Guardar en base de datos
-                $bitcoinPrice = BitcoinPrice::create([
-                    'price' => $price,
-                    'currency' => 'USD',
-                    'source' => 'coincap',
-                ]);
-                
-                Log::info("Bitcoin price saved: {$price} USD");
-                
-                // Disparar evento para WebSocket
-                event(new BitcoinPriceUpdated($bitcoinPrice));
-                
-                Log::info('BitcoinPriceUpdated event fired');
-            } else {
-                Log::error('Failed to fetch Bitcoin price from API');
-            }
-            
-        } catch (\Exception $e) {
-            Log::error('Error in FetchBitcoinPrice job: ' . $e->getMessage());
-            // Reintentar el job después de 60 segundos
-            $this->release(60);
-        }
+        Log::info('FetchBitcoinPrice job started');
+
+        // Usar el servicio centralizado que implementa failover entre fuentes
+        $fetcher = app(BitcoinPriceFetcher::class);
+
+        $data = $fetcher->fetch();
+
+        $bitcoinPrice = BitcoinPrice::create([
+            'price' => $data['price'],
+            'currency' => $data['currency'],
+            'source' => $data['source'],
+        ]);
+
+        Log::info("Bitcoin price saved: {$bitcoinPrice->price} USD (source: {$bitcoinPrice->source})");
+
+        event(new BitcoinPriceUpdated($bitcoinPrice));
+
+        Log::info('BitcoinPriceUpdated event fired');
     }
 
     /**
      * Número de intentos
      */
-    public function tries(): int
-    {
-        return 3;
-    }
+    public int $tries = 4;
 
     /**
      * Tiempo de retry entre intentos
      */
-    public function backoff(): array
-    {
-        return [30, 60, 120];
-    }
+    public array $backoff = [60, 120, 300, 600];
 
     /**
      * Manejar falla del job

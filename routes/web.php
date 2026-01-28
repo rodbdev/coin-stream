@@ -9,9 +9,13 @@ Route::get('/', function () {
 
 Auth::routes();
 
-Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
 
 Route::middleware(['auth'])->group(function () {
+
+    Route::get('/', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
+
+    Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
+
     Route::get('/bitcoin', [BitcoinController::class, 'index'])->name('bitcoin.index');
     Route::get('/bitcoin/price', [BitcoinController::class, 'getPrice'])->name('bitcoin.price');
     
@@ -21,7 +25,4 @@ Route::middleware(['auth'])->group(function () {
     // Forzar actualización (solo admin)
     Route::post('/bitcoin/force-update', [BitcoinController::class, 'forceUpdate'])->name('bitcoin.force-update');
     
-    // Simulación para testing
-    Route::post('/bitcoin/simulate', [BitcoinController::class, 'simulateWebsocket'])->name('bitcoin.simulate');
-
-    });
+});

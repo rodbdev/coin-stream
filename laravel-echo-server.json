@@ -1,0 +1,25 @@
+{
+    "authHost": "http://coin-stream.test",
+    "authEndpoint": "/broadcasting/auth",
+    "clients": [
+        {
+            "appId": "local",
+            "key": "localkey"
+        }
+    ],
+    "database": "redis",
+    "databaseConfig": {
+        "redis": {
+            "host": "127.0.0.1",
+            "port": "6379"
+        }
+    },
+    "devMode": true,
+    "host": "127.0.0.1",
+    "port": "6001",
+    "protocol": "http",
+    "socketio": {},
+    "secureOptions": 0,
+    "sslCertPath": "",
+    "sslKeyPath": ""
+}

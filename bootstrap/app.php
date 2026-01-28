@@ -28,9 +28,12 @@ return Application::configure(basePath: dirname(__DIR__))
                  ->description('Obtener precio de Bitcoin desde API');
         
         // Alternativa: comando personalizado cada minuto
-        $schedule->command('bitcoin:fetch')
-                 ->everyMinute()
-                 ->runInBackground();
+        // El comando `bitcoin:fetch` no está definido en este proyecto
+        // (provocaba errores en los logs). Si necesitas un comando
+        // programado, crea un Artisan command y registra su nombre aquí.
+        // $schedule->command('bitcoin:fetch')
+        //         ->everyMinute()
+        //         ->runInBackground();
                  
         // Limpiar registros antiguos (más de 1 día)
         $schedule->call(function () {

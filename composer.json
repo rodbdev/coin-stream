@@ -14,7 +14,7 @@
         "laravel/reverb": "^1.7",
         "laravel/tinker": "^2.10.1",
         "laravel/ui": "^4.6",
-        "predis/predis": "^3.3"
+        "predis/predis": "*"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

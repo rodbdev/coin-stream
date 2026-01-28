@@ -1,0 +1,18 @@
+[Unit]
+Description=Laravel Queue Worker (redis)
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+Restart=always
+RestartSec=3
+KillMode=process
+WorkingDirectory=/var/www/coin-stream
+ExecStart=/usr/bin/php /var/www/coin-stream/artisan queue:work redis --sleep=3 --tries=3 --timeout=90 --queue=bitcoin
+StandardOutput=syslog
+StandardError=syslog
+SyslogIdentifier=laravel-queue
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,19 @@
+[Unit]
+Description=Laravel Reverb WebSocket Server
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/coin-stream
+Environment=APP_ENV=production
+Environment=APP_DEBUG=false
+ExecStart=/usr/bin/php /var/www/coin-stream/artisan reverb:start
+Restart=always
+RestartSec=5
+StandardOutput=syslog
+StandardError=syslog
+SyslogIdentifier=reverb
+
+[Install]
+WantedBy=multi-user.target
